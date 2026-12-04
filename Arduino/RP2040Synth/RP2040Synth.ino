@@ -4,7 +4,7 @@
 #include "SynthChip.h"
 #include "ChipList.h"
 
-#define VERSION 2.10
+#define VERSION 2.20
 
 #define NUMBEROFCHANNELS 10
 

@@ -65,23 +65,24 @@ byte ADF4351_LD = 1;
 
 void setDefault(void) override
 {
-  //ADF4351 Register bits. Default settings give output at 435.100 MHz with 10MHz PFD.
+  //ADF4351 Register bits. Default settings give output at 435.000 MHz with a 100 MHz reference:
+  //PFD = 100 MHz / 10 = 10 MHz, VCO = 10 x 348 = 3480 MHz, RF divider /8, output = 435 MHz.
   //REG 0
   ADF4351_INT = 348;
-  ADF4351_FRAC = 8;
+  ADF4351_FRAC = 0;
 
   //REG 1
   ADF4351_PH = 0;
   ADF4351_PR = 0;
   ADF4351_P = 1;
-  ADF4351_M = 100;
+  ADF4351_M = 2;
 
   //REG 2
   ADF4351_NM = 0;
   ADF4351_MUX = 6;
-  ADF4351_DBR = 1;
+  ADF4351_DBR = 0;
   ADF4351_RDIV2 = 0;
-  ADF4351_R = 5;
+  ADF4351_R = 10;
   ADF4351_REG4DB = 0;
   ADF4351_CP = 7;
   ADF4351_LDF = 0;
@@ -139,7 +140,7 @@ void setParameters(void) override
         Serial.println("Enter 'Name' to view current Parameter value.");
         Serial.println("Enter 'Name = Value' to set Parameter value.");
         Serial.println("Enter blank line to exit");
-        Serial.println("Valid Parameter Names (See Max 2870 Data Sheet) are:-");
+        Serial.println("Valid Parameter Names (See ADF4351 Data Sheet) are:-");
         Serial.println("Reg0 = INT FRAC");
         Serial.println("Reg1 = PH PR P M"); 
         Serial.println("Reg2 = NM MUX DBR RDIV2 R REG4DB CP LDF LDP PDP PWDN TRI RST"); 
@@ -228,7 +229,7 @@ void init(void) override
 {
   numberOfRegs = 6;                   //number of registers in the current chip type
   numberOfBits = 32;                   //number of bits in each register
-  maxPfd = 35.0;
+  maxPfd = 32.0;                       //datasheet maximum PFD in fractional-N mode
   minPfd = 0;
   maxOsc = 251;
   minOsc = 9;
@@ -331,48 +332,58 @@ void update(void) override
 }
 
 
+//returns true and the R counter value if fin / rpfd is an integer between 1 and 1023
+bool findR(double fin, double rpfd, unsigned int* r)
+{
+  double d = fin / rpfd;
+  double dr = floor(d + 0.5);
+  if(fabs(dr - d) > 0.000001) return false;            //not an integer division
+  if((dr < 1.0) || (dr > 1023.0)) return false;        //10 bit R counter
+  *r = (unsigned int) dr;
+  return true;
+}
+
 double calcPfd(double rpfd) override
 {
-  double r = 0;
+  unsigned int r = 1;
   bool dub = 0;
   bool div = 0;
 
   //first try a simple division...
-  r = refOsc / rpfd;
+  if(findR(refOsc, rpfd, &r)) goto done;
 
-  if(fabs(((double) int(r)) - r) < 0.000001 )       //check if this is an integer division
+  //next try using the doubler. The datasheet limits REFin to 30 MHz when the doubler is enabled.
+  if(refOsc <= 30.0)
     {
-      goto done;
+      dub = 1;
+      if(findR(refOsc * 2.0, rpfd, &r)) goto done;
+      dub = 0;
     }
 
-  //next try using the doubler
-
-  dub = 1;
-  r = (refOsc * 2.0) / rpfd;
-  if(fabs(((double) int(r)) - r) < 0.000001 )       //check if this is an integer division
-    {
-      goto done;
-    }
+  //finally try the divide by 2 after the R counter. This extends the range when R would exceed 1023.
+  div = 1;
+  if(findR(refOsc / 2.0, rpfd, &r)) goto done;
+  div = 0;
 
   Serial.print("Unable to achieve a PFD of ");
   Serial.print(rpfd, 6);
   Serial.print(" MHz With a Ref Oscillator of ");
   Serial.print(refOsc, 6);
-  Serial.println(" MHz");
+  Serial.println(" MHz within the ADF4351 datasheet limits");
   Serial.println("PFD has not been changed");
   
   return getPfd();
 
   done:
-  if(r < 1) r = 1;
   ADF4351_R = r;
   ADF4351_DBR = dub;
   ADF4351_RDIV2 = div;
+  rpfd = getPfd();
 
   Serial.print("PFD changed to ");
-  Serial.print((refOsc * (1+dub)) / r , 6);
-  Serial.println("MHz");
-  return ((refOsc * (1+dub)) / r);
+  Serial.print(rpfd , 6);
+  Serial.println(" MHz");
+  return rpfd;
 }
 
 
@@ -447,6 +458,15 @@ void setFrequency(double direct) override
 
   n = freq / pfd;
 
+  if(n >= 65536.0)
+    {
+      Serial.println("Frequency can not be set. INT would exceed its maximum of 65535. Increase the PFD.");
+      return;
+    }
+
+//The 4/5 prescaler is limited to 3600 MHz, above this the 8/9 prescaler must be used (feedback is from the VCO, FB = 1)
+  ADF4351_PR = (freq > 3600.0) ? 1 : 0;
+
   ADF4351_INT = (unsigned int) n;
   n = n - (unsigned int) n;
 
@@ -457,29 +477,43 @@ void setFrequency(double direct) override
 
      for(den = 2; den <= 4095 ; den++)
      {
-      nom = int((den * n) + 0.0000000001);
-      if(nom < 1) continue;
+      nom = int((den * n) + 0.5);                      //nearest numerator for this denominator
+      if((nom < 1) || (nom >= den)) continue;          //FRAC must be 1 to MOD - 1 here (whole numbers are checked below)
 
       part = (double) nom / (double) den;
-      if(abs(part-n) < 0.0000000001)
+      if(fabs(part-n) < 0.0000000001)
         {
           bestnom = nom;
           bestden = den;
           err = 0;
           goto done;
         }
-      if(abs((part - n)) < err)
+      if(fabs((part - n)) < err)
         {
             bestnom = nom;
             bestden = den;
-            err = abs(part - n);
+            err = fabs(part - n);
         }
      }
 
   done:
+//FRAC must be less than MOD. Also check whether the nearest whole number (FRAC = 0 on INT or INT + 1) is closer.
+  if((bestnom >= bestden) || (((1.0 - n) < err) && ((1.0 - n) < n)))
+    {
+      ADF4351_INT = ADF4351_INT + 1;                   //INT + 1 with FRAC = 0 is the closest
+      bestnom = 0;
+      bestden = 2;
+    }
+  else if(n < err)
+    {
+      bestnom = 0;                                     //INT with FRAC = 0 is the closest
+      bestden = 2;
+    }
+
 //program the fraction division
   ADF4351_M = bestden;
   ADF4351_FRAC = bestnom;
+  if(ADF4351_P >= ADF4351_M) ADF4351_P = 1;            //phase word must be less than MOD
 
   encodeRegs();
 }

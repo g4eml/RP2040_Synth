@@ -2,7 +2,7 @@
 
 ## Description
 
-A Fractional N synthesiser controller based on the RP2040 processor.  This currently supports 6 different type of synthesiser chip, the ADF4350, the ADF4351, the MAX2870, the LMX2595, the CMT2119A, the ADF5355,the LMX2582 and the LMX2820.
+A Fractional N synthesiser controller based on the RP2040 processor.  This currently supports 8 different type of synthesiser chip, the ADF4350, the ADF4351, the MAX2870, the LMX2595, the CMT2119A, the ADF5355, the LMX2582 and the LMX2820.
 
 ## Features
 

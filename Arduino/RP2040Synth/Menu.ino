@@ -648,12 +648,15 @@ void mainMenu(void)
         resp=getSelection("Do you want to continue? -->");
         if ((resp != 'Y') & (resp != 'y')) break;
         showMenu(chipList);
-        resp = getSelection("Enter Chip Type -->");
-        //Note: chip selection is entered as a single digit, so this scheme supports
-        //at most 9 chip types (NUM_CHIP_TYPES <= 10 including NONE).
-        if((resp > '0') && (resp < ('0' + NUM_CHIP_TYPES)))
+        //Chip type is entered as a whole number followed by Enter, so more than 9 chip types can be listed.
+        Serial.println();
+        Serial.print("Enter Chip Type Number -->");
         {
-        chip = resp - '0';
+          long sel = inputString(false).toInt();
+          if((sel > 0) && (sel < NUM_CHIP_TYPES))
+          {
+            chip = (uint8_t) sel;
+          }
         }
         Serial.print("Chip type is now ");
         Serial.println(chipTypeName(chip));

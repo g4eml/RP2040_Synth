@@ -6,11 +6,13 @@
 // with each other, and the number of supported chips never needs to be
 // hardcoded anywhere.
 //
-// IMPORTANT: this list must stay in the same order as it is today (MAX2870,
-// ADF4351, LMX2595, CMT2119A, ADF5355, ...) - the resulting enum values are
-// what gets saved as "chip" in the RP2040's EEPROM, so re-ordering it would
-// change the meaning of settings already saved by units in the field. New
-// chip types must always be appended at the end.
+// IMPORTANT: the position of each chip in this list is its enum value, and
+// that value is what gets saved as "chip" in the RP2040's EEPROM. Re-ordering
+// the list changes the meaning of settings already saved by units in the field.
+// The list was re-ordered (grouped MAX, ADF, LMX, CMT) when the ADF4350,
+// LMX2582, LMX2592, LMX2594 and LMX2820 were added, so units updated from an
+// earlier version must have their chip type re-selected. From now on, new chip
+// types should be appended at the end to keep saved settings valid.
 //
 // To add a new chip type: see the full instructions at the top of SynthChip.h
 // (short version: write the class, instantiate it, add one line below, copy
@@ -23,11 +25,14 @@
 
 #define CHIP_LIST                    \
   CHIP_ENTRY(MAX2870,  max2870Chip)  \
+  CHIP_ENTRY(ADF4350,  adf4350Chip)  \
   CHIP_ENTRY(ADF4351,  adf4351Chip)  \
-  CHIP_ENTRY(LMX2595,  lmx2595Chip)  \
-  CHIP_ENTRY(CMT2119A, cmt2119aChip) \
   CHIP_ENTRY(ADF5355,  adf5355Chip)  \
   CHIP_ENTRY(LMX2582,  lmx2582Chip)  \
+  CHIP_ENTRY(LMX2592,  lmx2592Chip)  \
+  CHIP_ENTRY(LMX2594,  lmx2594Chip)  \
+  CHIP_ENTRY(LMX2595,  lmx2595Chip)  \
   CHIP_ENTRY(LMX2820,  lmx2820Chip)  \
-  CHIP_ENTRY(ADF4350,  adf4350Chip)  
+  CHIP_ENTRY(CMT2119A, cmt2119aChip)
+
 #endif

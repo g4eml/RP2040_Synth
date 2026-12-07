@@ -1,6 +1,5 @@
 // SynthChip.h
 // Common interface implemented by every supported RF synthesiser chip driver
-// (MAX2870, ADF4351, LMX2595, CMT2119A, ADF5355, ...).
 //
 // This file (and ChipList.h, redirects.ino, and each chip's own .ino) is shared,
 // byte-for-byte identical, between the two sketches that use this chip architecture:

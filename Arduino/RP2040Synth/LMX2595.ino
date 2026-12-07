@@ -1,4 +1,16 @@
 //Chip specific functions for LMX2595 device
+//
+//Limits checked against the TI LMX2595 datasheet SNAS736C (June 2017, revised April 2019):
+//  Reference input (OSCin)          5 - 1400 MHz, 5 - 200 MHz with the OSCin doubler (OSC_2X)
+//                                   (the program accepts 4 - 1401 MHz to allow for a slightly low or high reference)
+//  Pre-R divider                    1 - 128                                      (Table 1)
+//  Multiplier                       MULT = 3 - 7, input 30 - 70 MHz, output 180 - 250 MHz. Not with OSC_2X.
+//  Post-R divider                   1 - 255, input 250 MHz maximum when PLL_R > 1
+//  PFD                              5 - 300 MHz fractional with MASH_ORDER 1 - 3, 5 - 240 MHz with MASH_ORDER 4
+//                                   (0.125 - 400 MHz integer mode is not used: the program needs fractional-N for FSK and JT)
+//  N divider                        minimum 28 - 48 depending on MASH_ORDER and VCO frequency, PFD_DLY_SEL from Table 2
+//  VCO                              7500 - 15000 MHz. VCO doubler (OUTA_MUX = 2, VCO2X_EN = 1) for 15 - 20 GHz output
+//  Channel divider values above 6 need a VCO of 11.5 GHz or less (Table 8). The divider ranges used below meet this.
 
 #define LMX2595CEPin 3         //GPO 3 Connect to LMX2595  CE Pin
 #define LMX2595MUXPin 4         //GPO 4 Connect to LMX2595  MUXout Pin
@@ -142,6 +154,8 @@ byte LMX2595_VCO_CAPCTRL_STRT;
 
 void setDefault(void) override
 {
+//The frequency related values give an output of 435.000 MHz with a 100 MHz reference oscillator:
+//PFD = 100 MHz, VCO = 100 x (104 + 2/5) = 10440 MHz, channel divider /24, output = 435 MHz.
 //Reg 0
 LMX2595_RAMP_EN = 0;
 LMX2595_VCO_PHASE_SYNC = 0;
@@ -153,7 +167,7 @@ LMX2595_MUXOUT_LD_SEL = 1;
 LMX2595_RESET = 0;
 LMX2595_POWERDOWN =0;
 //Reg 1
-LMX2595_CAL_CLK_DIV = 0;
+LMX2595_CAL_CLK_DIV = 3;           //datasheet default. Valid for any OSCin and recommended for the most repeatable VCO phase noise
 //Reg 4
 LMX2595_ACAL_CMP_DLY = 25;
 //Reg 7
@@ -189,18 +203,18 @@ LMX2595_SEG1_EN = 1;
 //Reg 34
 LMX2595_PLL_NH = 0;                //High 3 bits
 //Reg 36
-LMX2595_PLL_NL = 100;             //Low 16 bits
-//combined 19 bit variable for conveniance 
-LMX2595_PLL_N = 100;
+LMX2595_PLL_NL = 104;             //Low 16 bits
+//combined 19 bit variable for conveniance
+LMX2595_PLL_N = 104;
 //Reg 37
 LMX2595_MASH_SEED_EN = 0;
-LMX2595_PFD_DLY_SEL = 2;
+LMX2595_PFD_DLY_SEL = 3;          //MASH_ORDER 2 with VCO above 10 GHz (Table 2)
 //Reg 38
-LMX2595_PLL_DENH = 65535;        //High 16 bits
+LMX2595_PLL_DENH = 0;        //High 16 bits
 //Reg 39
-LMX2595_PLL_DENL = 65535 ;        //Low 16 bits
-//combined 32 bit variable for conveniance 
-LMX2595_PLL_DEN = 4294967295;     //0xFFFFFFFF max value fo rfinest resolution. 
+LMX2595_PLL_DENL = 5 ;        //Low 16 bits
+//combined 32 bit variable for conveniance
+LMX2595_PLL_DEN = 5; 
 //Reg 40
 LMX2595_MASH_SEEDH = 0;        //High 16 bits
 //Reg 41
@@ -210,9 +224,9 @@ LMX2595_MASH_SEED = 0;
 //Reg 42
 LMX2595_PLL_NUMH = 0;        //High 16 bits
 //Reg 43
-LMX2595_PLL_NUML = 0;        //Low 16 bits
-//combined 32 bit variable for conveniance 
-LMX2595_PLL_NUM = 0;
+LMX2595_PLL_NUML = 2;        //Low 16 bits
+//combined 32 bit variable for conveniance
+LMX2595_PLL_NUM = 2;
 //Reg 44
 LMX2595_OUTA_PWR = 31;
 LMX2595_OUTB_PD = 1;
@@ -255,7 +269,7 @@ LMX2595_SYSREF_PULSE_CNT = 0;
 LMX2595_JESD_DAC4_CTRL = 0;
 LMX2595_JESD_DAC3_CTRL = 0;
 //Reg 75
-LMX2595_CHDIV = 2;
+LMX2595_CHDIV = 6;                //divide by 24
 //Reg 78
 LMX2595_RAMP_THRESH32 = 0;
 LMX2595_QUICK_RECAL_EN = 0;
@@ -266,6 +280,37 @@ LMX2595_VCO_CAPCTRL_STRT = 0;
 
   encodeRegs();
   update();
+}
+
+//--- Validators for parameters that only accept specific values (datasheet field descriptions) ---
+static bool okMult(long v)     { return (v == 1) || ((v >= 3) && (v <= 7)); }       //1 = bypass, 3-7 = multiplier
+static bool okCpg(long v)      { return (v == 0) || (v == 1) || (v == 3) || (v == 4) || (v == 5) || (v == 7); }
+static bool okSrDivPre(long v) { return (v == 1) || (v == 2) || (v == 4); }
+
+//Same behaviour as paramByte() in Menu.ino, but only accepts values for which valid() returns true.
+bool paramByteValid(String param , String name , byte* var , String value , bool (*valid)(long) , const char* allowed)
+{
+  bool ret = false;
+  if((param == name) | (param == "*"))
+    {
+      if(value.length() > 0)
+        {
+          if(valid(value.toInt()))
+            {
+              *var = value.toInt();
+            }
+          else
+            {
+              Serial.print("Invalid value. Allowed values are ");
+              Serial.println(allowed);
+            }
+        }
+      Serial.print(name);
+      Serial.print(" = ");
+      Serial.println(*var);
+      if (param != "*") ret = true;
+    }
+  return ret;
 }
 
 void setParameters(void) override
@@ -293,7 +338,7 @@ void setParameters(void) override
         Serial.println("Reg 7 = OUT_FORCE"); 
         Serial.println("Reg 8 = VCO_DACISET_FORCE VCO_CAPCTRL_FORCE");
         Serial.println("Reg 9 = OSC_2X");  
-        Serial.println("Reg 10 = MULT"); 
+        Serial.println("Reg 10 = MULT (1 = bypass, 3 to 7)"); 
         Serial.println("Reg 11 = PLL_R");  
         Serial.println("Reg 12 = PLL_R_PRE");
         Serial.println("Reg 14 = CPG"); 
@@ -367,21 +412,21 @@ void setParameters(void) override
 //Reg 9
       if(paramBool(param , "OSC_2X" , &LMX2595_OSC_2X , value)) goto handled;
 //Reg 10
-      if(paramByte(param , "MULT" , &LMX2595_MULT , value , 1 , 7)) goto handled;
+      if(paramByteValid(param , "MULT" , &LMX2595_MULT , value , okMult , "1 (bypass), 3 to 7")) goto handled;
 //Reg 11
-      if(paramByte(param , "PLL_R" , &LMX2595_PLL_R , value , 0 , 255)) goto handled;
+      if(paramByte(param , "PLL_R" , &LMX2595_PLL_R , value , 1 , 255)) goto handled;
 //Reg 12
-      if(paramUint(param , "PLL_R_PRE" , &LMX2595_PLL_R_PRE , value , 0 , 4095)) goto handled;
+      if(paramUint(param , "PLL_R_PRE" , &LMX2595_PLL_R_PRE , value , 1 , 128)) goto handled;
 //Reg 14
-      if(paramByte(param , "CPG" , &LMX2595_CPG , value , 0 , 7)) goto handled;
+      if(paramByteValid(param , "CPG" , &LMX2595_CPG , value , okCpg , "0, 1, 3, 4, 5, 7 (2 and 6 are reserved)")) goto handled;
 //Reg 16
-      if(paramUint(param , "VCO_DACISET" , &LMX2595_VCO_DACISET , value , 0 , 512)) goto handled;
+      if(paramUint(param , "VCO_DACISET" , &LMX2595_VCO_DACISET , value , 0 , 511)) goto handled;
 //Reg 17
-      if(paramUint(param , "VCo_DACISET_STRT" , &LMX2595_VCO_DACISET_STRT , value , 0 , 512)) goto handled;
+      if(paramUint(param , "VCO_DACISET_STRT" , &LMX2595_VCO_DACISET_STRT , value , 0 , 511)) goto handled;
 //Reg 19
-      if(paramByte(param , "VCO_CAP_CTRL" , &LMX2595_VCO_CAPCTRL , value , 0 , 255)) goto handled;
+      if(paramByte(param , "VCO_CAPCTRL" , &LMX2595_VCO_CAPCTRL , value , 0 , 255)) goto handled;
 //Reg 20
-      if(paramByte(param , "VCO_SEL" , &LMX2595_VCO_SEL , value , 0 , 7)) goto handled;
+      if(paramByte(param , "VCO_SEL" , &LMX2595_VCO_SEL , value , 1 , 7)) goto handled;
       if(paramBool(param , "VCO_SEL_FORCE" , &LMX2595_VCO_SEL_FORCE , value)) goto handled;
 //Reg 25
       if(paramUint(param , "DBLR_IBIAS_CTRL1" , &LMX2595_DBLR_IBIAS_CTRL1 , value , 0 , 65535)) goto handled;
@@ -395,11 +440,11 @@ void setParameters(void) override
       if(paramUint32(param , "PLL_N" , &LMX2595_PLL_N , value , 0 , 0x7FFFF)) goto handled;
 //Reg 37
       if(paramBool(param , "MASH_SEED_EN" , &LMX2595_MASH_SEED_EN , value)) goto handled;
-      if(paramByte(param , "PFD_DLY_SEL" , &LMX2595_PFD_DLY_SEL , value , 0 , 64)) goto handled;
+      if(paramByte(param , "PFD_DLY_SEL" , &LMX2595_PFD_DLY_SEL , value , 0 , 63)) goto handled;
 //Reg 38
 //Reg 39       //Low 16 bits
 //combined 32 bit variable for conveniance 
-      if(paramUint32(param , "PLL_DEN" , &LMX2595_PLL_DEN , value , 0 , 0xFFFFFFFF)) goto handled; 
+      if(paramUint32(param , "PLL_DEN" , &LMX2595_PLL_DEN , value , 1 , 0xFFFFFFFF)) goto handled; 
 //Reg 40
 //Reg 41
 //combined 32 bit variable for conveniance 
@@ -434,7 +479,7 @@ void setParameters(void) override
 //combined 32 bit variable for conveniance 
       if(paramUint32(param , "MASH_RST_COUNT" , &LMX2595_MASH_RST_COUNT , value , 0 , 0xFFFFFFFF))  goto handled;
 //Reg 71
-      if(paramByte(param , "SYSREF_DIV_PRE" , &LMX2595_SYSREF_DIV_PRE , value , 1 , 4)) goto handled;
+      if(paramByteValid(param , "SYSREF_DIV_PRE" , &LMX2595_SYSREF_DIV_PRE , value , okSrDivPre , "1, 2, 4")) goto handled;
       if(paramBool(param , "SYSREF_PULSE" , &LMX2595_SYSREF_PULSE , value)) goto handled;
       if(paramBool(param , "SYSREF_EN" , &LMX2595_SYSREF_EN , value)) goto handled;
       if(paramBool(param , "SYSREF_REPEAT" , &LMX2595_SYSREF_REPEAT , value)) goto handled;
@@ -465,10 +510,10 @@ void init(void) override
 {
   numberOfRegs = 79;                   //number of registers in the current chip type (ramping and readback registers 79 - 112 not used. )
   numberOfBits = 24;                   //number of bits in each register. Top 8 bits are register address low 16 bits are data. 
-  maxPfd = 300.0;
-  minPfd = 5;
-  maxOsc = 1401;
-  minOsc = 4;
+  maxPfd = 300.0;                      //fractional mode maximum with MASH_ORDER 1 - 3. MASH_ORDER 4 is limited to 240 MHz by calcPfd().
+  minPfd = 5;                          //fractional mode minimum
+  maxOsc = 1401;                       //datasheet reference input range is 5 - 1400 MHz. Deliberately 1 MHz wider each end
+  minOsc = 4;                          //to allow a reference oscillator that is slightly low or high in frequency.
   jt4Only = false;
   jtDisable = false;
   pinMode(LMX2595CEPin,OUTPUT);
@@ -764,56 +809,92 @@ void update(void) override
 }
 
 
+//Maximum PFD in fractional mode for the current MASH order (datasheet 6.5)
+double maxPfdForMash(void)
+{
+  if(LMX2595_MASH_ORDER == 4) return 240.0;
+  return 300.0;
+}
+
+//Try to split a total division of fin/rpfd between the Pre-R divider (1 - 128) and the Post-R divider (1 - 255).
+//The datasheet says only use the Pre-R divider when needed, and the Post-R input is limited to 250 MHz when PLL_R > 1.
+//Returns true and sets *pre and *r if successful.
+bool findDividers(double fin, double rpfd, unsigned int* pre, byte* r)
+{
+  double d = fin / rpfd;
+  double dr = floor(d + 0.5);
+  if(fabs(dr - d) > 0.000001) return false;            //not an integer division
+  if(dr < 1.0) return false;
+  uint32_t total = (uint32_t) dr;
+
+  for(uint32_t p = 1; p <= 128; p++)
+    {
+      if(total % p) continue;
+      uint32_t post = total / p;
+      if(post > 255) continue;
+      if((post > 1) && ((fin / (double) p) > 250.0)) continue;     //Post-R input limit
+      *pre = p;
+      *r = post;
+      return true;
+    }
+  return false;
+}
+
 double calcPfd(double rpfd) override
 {
-  double r = 1;
-  double mult = 1;
-  double pre =1;
-  double multInFreq = 1;
-  double multOutFreq =1;
+  unsigned int pre = 1;
+  byte r = 1;
+  byte mult = 1;
   bool dub = 0;
+  double multInFreq;
+  double multOutFreq;
+  double d;
+
+  if(rpfd > maxPfdForMash())
+    {
+      Serial.print("The maximum PFD with MASH_ORDER ");
+      Serial.print(LMX2595_MASH_ORDER);
+      Serial.print(" is ");
+      Serial.print(maxPfdForMash(), 0);
+      Serial.println(" MHz");
+      Serial.println("PFD has not been changed");
+      return getPfd();
+    }
 
   //first try a simple division...
-  r = refOsc / rpfd;
-  if(fabs(((double) int(r)) - r) < 0.000001 )       //check if this is an integer division
+  if(findDividers(refOsc, rpfd, &pre, &r)) goto done;
+
+  //next try using the doubler. OSCin must be 200 MHz or less with the doubler enabled.
+  if(refOsc <= 200.0)
     {
-      goto done;
+      dub = 1;
+      if(findDividers(refOsc * 2.0, rpfd, &pre, &r)) goto done;
+      dub = 0;
     }
 
-
-  //next try using the doubler
-
-  r = (refOsc * 2.0) / rpfd;
-  dub = 1;
-  if(fabs(((double) int(r)) - r) < 0.000001 )       //check if this is an integer division
+  // Try using the Multiplier. Can't use doubler and Multiplier together (data sheet).
+  // Multiplier input 30 - 70 MHz, output 180 - 250 MHz, MULT = 3 to 7.
+  if(refOsc >= 30.0)
     {
-      goto done;
-    }
-
-
-  // Try using the Multiplier 
-
-  dub = 0;                                    //can't use doubler and Multiplier together (data sheet)
-  if((refOsc < rpfd) && (refOsc > 30))        //pfd must be greater than the Ref Osc and we cant use the Multiplier if the ref osc is less than 30
-    {
-      for(int p=1;p < 47;p++)               //try all possible values of Pre divider
+      for(unsigned int p = 1; p <= 128; p++)             //try all possible values of Pre divider
         {
-          multInFreq=refOsc/(double) p;
-          if(multInFreq < 30) break;        //stop looking if the multiplier input frequency is less than minimum
-          if(multInFreq > 70) continue;     //try the next pre divide value if the multiplier input frequency is above maximum
+          multInFreq = refOsc / (double) p;
+          if(multInFreq < 30.0) break;                   //stop looking if the multiplier input frequency is less than minimum
+          if(multInFreq > 70.0) continue;                //try the next pre divide value if the multiplier input frequency is above maximum
 
-          for(int m=3;m<8;m++)                  //try all values of the multiplier 
+          for(byte m = 3; m <= 7; m++)                   //try all values of the multiplier
             {
               multOutFreq = multInFreq * (double) m;
-              if(multOutFreq > 250) break;      //stop looking if the multiplier output frequency is greater than allowed
-              if(multOutFreq < 180) continue;   //try the next Multiplier if it below the allowed output frequency
-              r = multOutFreq/rpfd;                         //we now have a multOutFreq which we can try to see if the rpfd can be achieved
-              if(fabs(((double) int(r)) - r) < 0.000001 )       //check if this is an integer division
-               {
-                mult = m;
-                pre = p;
-                goto done;                                    //found a solution!
-               }
+              if(multOutFreq > 250.0) break;             //stop looking if the multiplier output frequency is greater than allowed
+              if(multOutFreq < 180.0) continue;          //try the next Multiplier if it below the allowed output frequency
+              d = multOutFreq / rpfd;                    //we now have a multOutFreq which we can try to see if the rpfd can be achieved
+              double dr = floor(d + 0.5);
+              if(fabs(dr - d) > 0.000001) continue;      //not an integer division
+              if((dr < 1.0) || (dr > 255.0)) continue;   //PLL_R is 8 bits. Multiplier output is 250 MHz or less so the Post-R input limit is met
+              mult = m;
+              pre = p;
+              r = (byte) dr;
+              goto done;                                 //found a solution!
             }
         }
     }
@@ -823,34 +904,56 @@ double calcPfd(double rpfd) override
   Serial.print(rpfd, 6);
   Serial.print(" MHz With a Ref Oscillator of ");
   Serial.print(refOsc, 6);
-  Serial.println(" MHz");
+  Serial.println(" MHz within the LMX2595 datasheet limits");
   Serial.println("PFD has not been changed");
 
   return getPfd();
 
   done:
-  if(r < 1) r = 1;
   LMX2595_PLL_R_PRE = pre;        //set the Pre Multiplier Divider
-  LMX2595_MULT = mult;            //set the multipier 
-  LMX2595_PLL_R = r;              //we will use the post multiplier divider
-  LMX2595_OSC_2X = dub;           //Reference doubler if wee need it
+  LMX2595_MULT = mult;            //set the multipier
+  LMX2595_PLL_R = r;              //set the post multiplier divider
+  LMX2595_OSC_2X = dub;           //Reference doubler if we need it
 
 //calculate the actual PFD set and adjust the HP and LP registers to suit
-  rpfd = (((refOsc * (1 + dub)) / pre) * mult) / r;
+  rpfd = getPfd();
 
   if(rpfd <= 100.0) LMX2595_FCAL_HPFD_ADJ = 0;
-  if((rpfd > 100.0) && (rpfd <= 150.0))  LMX2595_FCAL_HPFD_ADJ = 1; 
+  if((rpfd > 100.0) && (rpfd <= 150.0))  LMX2595_FCAL_HPFD_ADJ = 1;
   if((rpfd > 150.0) && (rpfd <= 200.0))  LMX2595_FCAL_HPFD_ADJ = 2;
-  if(rpfd > 200.0)  LMX2595_FCAL_HPFD_ADJ = 3;  
+  if(rpfd > 200.0)  LMX2595_FCAL_HPFD_ADJ = 3;
   if(rpfd >= 10.0) LMX2595_FCAL_LPFD_ADJ = 0;
-  if((rpfd >= 5.0) && (rpfd < 10.0))  LMX2595_FCAL_LPFD_ADJ = 1; 
+  if((rpfd >= 5.0) && (rpfd < 10.0))  LMX2595_FCAL_LPFD_ADJ = 1;
   if((rpfd >= 2.5) && (rpfd < 5.0))  LMX2595_FCAL_LPFD_ADJ = 2;
-  if(rpfd < 2.5)  LMX2595_FCAL_LPFD_ADJ = 3; 
+  if(rpfd < 2.5)  LMX2595_FCAL_LPFD_ADJ = 3;
 
   Serial.print("PFD changed to ");
   Serial.print(rpfd , 6);
   Serial.println(" MHz");
   return rpfd;
+}
+
+//Minimum N divider and PFD_DLY_SEL for a VCO frequency and the current MASH order (datasheet Table 2)
+void nLimits(double vco, uint16_t* minN, byte* dly)
+{
+  switch(LMX2595_MASH_ORDER)
+  {
+    case 0:
+      if(vco <= 12500.0) { *minN = 28; *dly = 1; } else { *minN = 32; *dly = 2; }
+      break;
+    case 1:
+      if(vco <= 10000.0) { *minN = 28; *dly = 1; } else if(vco <= 12250.0) { *minN = 32; *dly = 2; } else { *minN = 36; *dly = 3; }
+      break;
+    case 2:
+      if(vco <= 10000.0) { *minN = 32; *dly = 2; } else { *minN = 36; *dly = 3; }
+      break;
+    case 3:
+      if(vco <= 10000.0) { *minN = 36; *dly = 3; } else { *minN = 40; *dly = 4; }
+      break;
+    default:
+      if(vco <= 10000.0) { *minN = 44; *dly = 5; } else { *minN = 48; *dly = 6; }
+      break;
+  }
 }
 
 
@@ -970,9 +1073,15 @@ if (freq > 15000.0)                 //use the doubler between 15 and 20 GHz
 
   n = freq / pfd;
 
-  LMX2595_PLL_N = (unsigned int) n;
+  if(n >= 524288.0)
+    {
+      Serial.println("Frequency can not be set. The N divider would exceed its maximum of 524287. Increase the PFD.");
+      return;
+    }
 
-  n = n - (unsigned int) n;
+  LMX2595_PLL_N = (uint32_t) n;
+
+  n = n - (uint32_t) n;
 
 //n now has the desired fractional part. Now we need to work out the f/d to acheive this
 
@@ -990,18 +1099,18 @@ if(! maxDivisor)
       if(num < 1) continue;
 
       part = (double) num / (double) den;
-      if(abs(part-n) < 0.0000000001)
+      if(fabs(part-n) < 0.0000000001)
         {
           bestnum = num;
           bestden = den;
           err = 0;
           goto done;
         }
-      if(abs((part - n)) < err)
+      if(fabs((part - n)) < err)
         {
             bestnum = num;
             bestden = den;
-            err = abs(part - n);
+            err = fabs(part - n);
         }
      }
 
@@ -1011,7 +1120,7 @@ if(! maxDivisor)
     den = 0xFFFFFFFF;                     //using the highest number to give the finest tuning steps. 
     num = (uint32_t) ((double) den * n);
     part = (double) num / (double) den;
-       if(abs((part - n)) < err)
+       if(fabs((part - n)) < err)
         {
             bestnum = num;
             bestden = den; 
@@ -1022,66 +1131,12 @@ if(! maxDivisor)
   LMX2595_PLL_DEN = bestden;
   LMX2595_PLL_NUM = bestnum;
 
-  switch(LMX2595_MASH_ORDER)
+//PFD_DLY_SEL from the datasheet Table 2 (freq is now the VCO frequency)
   {
-    case 0:
-      if(freq >12500.0)
-        {
-          LMX2595_PFD_DLY_SEL = 2; 
-        }
-      else
-        {
-          LMX2595_PFD_DLY_SEL = 2;
-        }
-        break;
-    
-    case 1:
-          if(freq <= 10000.0)
-        {
-          LMX2595_PFD_DLY_SEL = 1; 
-        }
-      else if(freq > 12250.0)
-        {
-          LMX2595_PFD_DLY_SEL = 3;
-        }
-      else
-        {
-          LMX2595_PFD_DLY_SEL = 2;
-        }
-      break;
-
-    case 2:
-      if(freq <= 10000.0)
-        {
-          LMX2595_PFD_DLY_SEL = 2; 
-        }
-      else
-        {
-          LMX2595_PFD_DLY_SEL = 3;
-        }
-        break;
-
-      case 3:
-      if(freq <= 10000.0)
-        {
-          LMX2595_PFD_DLY_SEL = 3; 
-        }
-      else
-        {
-          LMX2595_PFD_DLY_SEL = 4;
-        }
-        break;
-
-      case 4:
-      if(freq <= 10000.0)
-        {
-          LMX2595_PFD_DLY_SEL = 5; 
-        }
-      else
-        {
-          LMX2595_PFD_DLY_SEL = 6;
-        }
-        break;
+    uint16_t mn;
+    byte dly;
+    nLimits(freq, &mn, &dly);
+    LMX2595_PFD_DLY_SEL = dly;
   }
 
   encodeRegs();
@@ -1168,7 +1223,48 @@ void calcFreq(void) override
       Serial.println(chanData[channel].extMult);
       Serial.print("Final Multiplied Frequency = ");
       Serial.print((vco / diva) * (double) chanData[channel].extMult, 10);
-      Serial.println(" MHz"); 
+      Serial.println(" MHz");
+    }
+
+  //Datasheet limit checks
+  double rvco = pfd * nf;                 //actual VCO frequency (before any doubler)
+  uint16_t mn;
+  byte dly;
+  nLimits(rvco, &mn, &dly);
+  if((rvco < 7500.0) || (rvco > 15000.0))
+    {
+      Serial.println("WARNING: VCO frequency is outside the 7500 - 15000 MHz datasheet range");
+    }
+  if((LMX2595_OUTA_MUX == 0) && (LMX2595_CHDIV > 2) && (rvco > 11500.0))
+    {
+      Serial.println("WARNING: Channel divider values above 6 need a VCO frequency of 11500 MHz or less");
+    }
+  if((LMX2595_OUTA_MUX == 2) != (LMX2595_VCO2X_EN == 1))
+    {
+      Serial.println("WARNING: The VCO doubler needs both OUTA_MUX = 2 and VCO2X_EN = 1");
+    }
+  if((pfd < 5.0) || (pfd > maxPfdForMash()))
+    {
+      Serial.print("WARNING: PFD is outside the 5 - ");
+      Serial.print(maxPfdForMash(), 0);
+      Serial.print(" MHz fractional mode range for MASH_ORDER ");
+      Serial.println(LMX2595_MASH_ORDER);
+    }
+  if(LMX2595_PLL_N < mn)
+    {
+      Serial.print("WARNING: N = ");
+      Serial.print(LMX2595_PLL_N);
+      Serial.print(" is below the datasheet minimum of ");
+      Serial.print(mn);
+      Serial.print(" for this VCO frequency and MASH_ORDER ");
+      Serial.print(LMX2595_MASH_ORDER);
+      Serial.println(". Reduce the PFD or the MASH order.");
+    }
+  if(LMX2595_PFD_DLY_SEL != dly)
+    {
+      Serial.print("WARNING: PFD_DLY_SEL should be ");
+      Serial.print(dly);
+      Serial.println(" for this VCO frequency and MASH_ORDER");
     }
 }
 

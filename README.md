@@ -2,7 +2,9 @@
 
 ## Description
 
-A Fractional N synthesiser controller based on the RP2040 processor.  This currently supports 8 different type of synthesiser chip, the ADF4350, the ADF4351, the MAX2870, the LMX2595, the CMT2119A, the ADF5355, the LMX2582 and the LMX2820.
+A Fractional N synthesiser controller based on the RP2040 processor.  This currently supports the following types of synthesiser chip.
+
+MAX2870, ADF4350, ADF4351, ADF5355, LMX2594, LMX2595, LMX2582, LMX2592, LMX2820, CMT2119A
 
 ## Features
 
@@ -155,20 +157,20 @@ The Sketch should compile and upload automatically to the Pico. If the upload fa
 ## Connections
 
 The pinout of the various Synthesiser modules tends to vary so it is difficult to give exact wiring diagrams. The RP2040 modules also have different pinouts.
-The LMX2595 takes a lot of current so is best supplied from the USB 5V line using its own 3V3 regulator. The other chips can be powered from the 3V3 output of the RP2040. Power arrangements may need additional attention to minimise phase noise. 
+Some chips take a lot of current so are best supplied from the USB 5V line using its own 3V3 regulator. The other chips can be powered from the 3V3 output of the RP2040. Power arrangements may need additional attention to minimise phase noise. 
 
 The generic wiring instructions are as follows:-
 
-| RP2040 | ADF4350/1 | MAX2870 | LMX2595 | CMT2119A | ADF5355 | LMX2582 | LMX2820 |
-| :---:  |  :---:  |  :---:  |   :---: |  :---:   | :---:   |  :---:  |  :---:  |
-|5V      |   N/C   |   N/C   |    5V   |   N/C    |   5V    |   5V    |   5V    |
-|3V3     |   3V3   |   3V3   |   N/C   |   VDD    |  N/C    |  N/C    |  N/C    |
-|GND     |   GND   |   GND   |   GND   |   GND    |  GND    |  GND    |  GND    |
-|GPO3    |   CE    |   CE    |   CE    |   N/C    |   CE    |   CE    |   CE    |
-|GPO4    |   MUX   |   MUX   |  MUXout |   N/C    |   MUX   |  MUXout |  MUXout |
-|GPO5    |   LE    |   LE    |   CSB   |   N/C    |   LE    |   CSB   |   CSB   |
-|GPO6    |   CLK   |   CLK   |   SCK   |  DATA    |   CLK   |   SCK   |   SCK   |
-|GPO7    |   DAT   |   DATA  |   SDI   |   CLK    |   DAT   |   SDI   |   SDI   |
+| RP2040 | ADF435n | MAX2870 | LMXnnnn | CMT2119A | ADF5355 |
+| :---:  |  :---:  |  :---:  |   :---: |  :---:   | :---:   |
+|5V      |   N/C   |   N/C   |    5V   |   N/C    |   5V    |
+|3V3     |   3V3   |   3V3   |   N/C   |   VDD    |  N/C    |
+|GND     |   GND   |   GND   |   GND   |   GND    |  GND    |
+|GPO3    |   CE    |   CE    |   CE    |   N/C    |   CE    |
+|GPO4    |   MUX   |   MUX   |  MUXout |   N/C    |   MUX   |
+|GPO5    |   LE    |   LE    |   CSB   |   N/C    |   LE    |
+|GPO6    |   CLK   |   CLK   |   SCK   |  DATA    |   CLK   |
+|GPO7    |   DAT   |   DATA  |   SDI   |   CLK    |   DAT   |
 
 The firmware also supports the optional connection of a GPS module. This is used to accurately set the time, which is needed for the Digi modes. It is not needed for Local Oscillator or a CW only beacon. Any GPS module with a 3V3 output can be used. It needs to output NMEA data at 9600 Baud. One of the low cost NEO6M modules was used for development. 
 

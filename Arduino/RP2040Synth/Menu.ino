@@ -379,41 +379,74 @@ void setjtMode(void)
     chanData[channel].jtMode = 0;
     return;
    }
-  String jtModes[] = {"0 = None" , "1 = JT4G" , "2 = Q65_15A" , "3 = Q65_15B" , "4 = Q65_15C", "5 = Q65_30A" , "6 = Q65_30B" , "7 = Q65_30C", "8 = Q65_30D", "$$$"};
-  String jtModesReduced[] = {"0 = None" , "1 = JT4G" , "$$$"};
+  String jtModes[] = {"0 = None" , "1 = JT4 (A-G)" , "2 = Q65_15A" , "3 = Q65_15B" , "4 = Q65_15C", "5 = Q65_30A" , "6 = Q65_30B" , "7 = Q65_30C", "8 = Q65_30D", "A = JT65A", "B = JT65B", "C = JT65C", "P = PI4", "$$$"};
+  String jtModesReduced[] = {"0 = None" , "1 = JT4G" , "P = PI4", "$$$"};
   char resp;
-  char maxresp;
   String jts;
   if(activeChip->jt4Only)
     {
       showMenu(jtModesReduced);
-      maxresp = '1';
     }
   else
     {
       showMenu(jtModes);
-      maxresp = '8';
     }
   resp = getSelection("Select Digi Mode --->");
-  if((resp >='0') && (resp <= maxresp))
+  if((resp >= 'a') && (resp <= 'z')) resp = resp - 'a' + 'A';
+  if((resp >= '0') && (resp <= '8'))
     {
       chanData[channel].jtMode =  resp - '0';
+    }
+  else if((resp >= 'A') && (resp <= 'C'))
+    {
+      chanData[channel].jtMode =  JTMODE_JT65A + resp - 'A';
+    }
+  else if(resp == 'P')
+    {
+      chanData[channel].jtMode =  JTMODE_PI4;
     }
   else
     {
       chanData[channel].jtMode = 0;
     }
+  if(activeChip->jt4Only && jtModeNeedsFineResolution(chanData[channel].jtMode))
+    {
+      chanData[channel].jtMode = 0;                 //this chip can not do that mode
+    }
+  if((chanData[channel].jtMode == JTMODE_JT4G) && !activeChip->jt4Only)
+    {
+      resp = getSelection("Select JT4 Submode (A-G) --->");
+      if((resp >= 'a') && (resp <= 'g')) resp = resp - 'a' + 'A';
+      if((resp >= 'A') && (resp <= 'G'))
+        {
+          chanData[channel].jtMode = jt4Mode(resp);
+        }
+      Serial.println();
+    }
 
 
   if(chanData[channel].jtMode != 0)
     {
+      if(chanData[channel].jtMode != JTMODE_PI4)              //PI4 tones are at fixed offsets from the carrier
+      {
       Serial.print("Enter Tone 1 Offset from Carrier Frequency (Hz) --->");
       chanData[channel].jtTone1 = inputNumber() ;
       chanData[channel].jtTone1 = chanData[channel].jtTone1 / 1000000.0;      //convert to MHz
+      }
       char temp[14];
-      if(chanData[channel].jtMode == 1 )
+      if(chanData[channel].jtMode == JTMODE_PI4)
       {
-       Serial.print("Enter JT4G Message (Max 13 characters) --->");
+       Serial.print("Enter PI4 Message (Max 8 characters) --->");
+       jts = inputString(true) + "        ";                 //make sure there are at least 8 chars available
+       jts.toCharArray(temp,9);                                  //copy the chars to a temporary char array (include trailing zero terminator)
+       for(int c = 0;c<9;c++)                                    //now copy the 8 chars and the zero terminator
+       {
+         chanData[channel].jtid[c] = temp[c];
+       }
+      }
+      else if(jtIsJT4(chanData[channel].jtMode) || jtIsJT65(chanData[channel].jtMode))
+      {
+       Serial.print(jtIsJT4(chanData[channel].jtMode) ? "Enter JT4 Message (Max 13 characters) --->" : "Enter JT65 Message (Max 13 characters) --->");
        jts = inputString(true) + "             ";                 //make sure there are at least 13 chars available
        jts.toCharArray(temp,14);                                  //copy the chars to a temporary char array (include trailing zero terminator)
        for(int c = 0;c<13;c++)                                    //now copy the  13 chars excluding the trailing zero

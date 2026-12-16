@@ -4,7 +4,7 @@
 #include "SynthChip.h"
 #include "ChipList.h"
 
-#define VERSION 2.30
+#define VERSION 2.41
 #define EEPROMMAGIC 0x58
 
 #define NUMBEROFCHANNELS 10
@@ -92,22 +92,38 @@ void saveSettings(void);
 
 
 
-#define JT4G_TONE_SPACING        315         // 72 * 4.37 Hz
-#define JT4_DELAY                229         // Delay value for JT4
+//Digi mode numbers stored in chanData[channel].jtMode
+#define JTMODE_NONE   0
+#define JTMODE_JT4G   1
+#define JTMODE_Q65    2                      // 2 - 4 = Q65-15 A-C, 5 - 8 = Q65-30 A-D
+#define JTMODE_JT65A  9                      // 9 - 11 = JT65 A-C
+#define JTMODE_JT65C  11
+#define JTMODE_PI4    12
+#define JTMODE_JT4A   13                     // 13 - 18 = JT4 A-F. JT4G is mode 1.
+#define JTMODE_JT4F   18
+#define JTMODE_MAX    18
+
+#define JT4_TONE_SPACING         4.375       // 11025 / 2520 Hz for JT4A
+#define JT4_SYMBOL_US            228571      // 2520 / 11025 seconds
 #define Q65_TONE_SPACING        3.33333       // 3.3333 Hz for Mode 30A
-#define Q65_DELAY               150         // Delay in ms for Q65 15
+#define Q65_15_SYMBOL_US         150000      // 1800 / 12000 seconds for Q65 15. Q65 30 is twice this.
 #define Q65_SYMBOL_COUNT     85          //85 symbols
+#define JT65_TONE_SPACING       2.691650390625 // 11025 / 4096 Hz for JT65A. B is x2, C is x4
+#define JT65_SYMBOL_US           371519      // 4096 / 11025 seconds
+#define PI4_TONE_SPACING        234.375      // 40 * 12000 / 2048 Hz
+#define PI4_SYMBOL_US            166667      // 1/6 second
+#define PI4_SYMBOL_COUNT         146
 
 
 uint8_t jtBuffer[256];
 uint8_t jtSymbolCount;
-uint16_t jtToneDelay;
+uint32_t jtSymbolUs;                    //Digi mode symbol duration in microseconds
 double jtToneSpacing;
 uint8_t jtNumberOfTones;
 
-uint32_t jtN[66];               //Note Element 0 is the nominal frequency. Element 1 is the Tone 1 frequency
-uint32_t jtNum[66];
-uint32_t jtDen[66];
+uint32_t jtN[67];               //Note Element 0 is the nominal frequency. Element 1 is the Tone 1 frequency. JT65 uses 66 tones.
+uint32_t jtNum[67];
+uint32_t jtDen[67];
 
 
 JTEncode jtEncode;
@@ -233,6 +249,10 @@ void loop()
 
        }
 
+//run the scheduler once at the start of each second
+
+    if(milliseconds == 0)
+     {
      if((chanData[channel].fskMode & CWIDBIT) && (seconds == nextcwidTime))
        {
         cwidActive = true;                                        //start this CW ID
@@ -241,9 +261,11 @@ void loop()
 
      if((chanData[channel].jtMode != 0) && (seconds == nextjtTime))
        {
-        jtActive = true;                                        //start the JT Sequence
-        nextjtTime = (seconds + chanData[channel].jtInterval) % 120;            //schedule the next CW ID
+        if(cwidActive) cwidAbort();                             //a CW ID that has overrun its period is cut off so it cannot clash with the Digi mode message
+        jtStart();                                              //start the JT Sequence
+        nextjtTime = (seconds + chanData[channel].jtInterval) % 120;            //schedule the next JT Sequence
        }
+     }
 
     if(chanData[channel].fskMode & CWIDBIT)
       {
@@ -263,6 +285,7 @@ void loop()
       if(Serial.available() > 0 )          //test for USB command connected
      {
        put_pixel(BLUE);                   //BLUE = menu active
+       abortTransmissions();                //abandon any CW ID or Digi mode message. It would be late by the time the menu exits.
        chipExtKey(true);                    //reset to nominal carrier frequency
        mainMenu();                         //timing loop stops while the menu system is running.
        delay(10);
@@ -296,6 +319,15 @@ void loop()
    }
   
 
+}
+
+//abandon any CW ID or Digi mode message in progress, e.g. one interrupted by the menu.
+void abortTransmissions(void)
+{
+  if(!cwidActive && !jtActive) return;
+  if(cwidActive) cwidAbort();
+  if(jtActive) jtAbort();
+  chipUpdate();                       //make sure the synthesiser is back on the nominal carrier from the current settings
 }
 
 void initChannel()

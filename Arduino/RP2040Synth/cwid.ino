@@ -61,6 +61,16 @@ void cwidTick(void)
   
 }
 
+//abandon any CW ID in progress and return to the nominal carrier. The next ident starts from the beginning.
+void cwidAbort(void)
+{
+  cwidActive = false;
+  cwidByteIndex = 0;
+  cwidTicks = 0;
+  cwidEncode(0);
+  chipFskKey(true);
+}
+
 void cwidEncode(int index)
 {
   uint8_t morseBits[] = {8,12,14,10,4,12,12,10,6,16,12,12,10,8,14,14,16,10,8,6,10,12,12,14,16,14,22,20,18,16,14,12,14,16,18,20,16,4};

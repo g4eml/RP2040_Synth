@@ -246,4 +246,19 @@ S = Save Registers to EEPROM. Saves the current Synthesiser settings to EEPROM. 
 
 X = Exit Menu. Exits from the menu, re-initialises the Synthesiser and starts the CW Ident. 
 
-## 
+## Licence
+
+Copyright (C) 2024-2026 Colin Durbridge G4EML
+
+RP2040Synth is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file for the full terms.
+
+### Credits and third party software
+
+- Q65 encoder (Arduino/RP2040Synth/src/Q65), extracted from the [WSJT-X](https://wsjt.sourceforge.io/) source code. Q65 codec (c) 2016, 2020 Nico Palermo IV3NWV. GPL v3 or later.
+- [Etherkit JTEncode](https://github.com/etherkit/JTEncode) library, (c) Jason Milldrum. GPL v3 or later. It includes Reed-Solomon code (c) Phil Karn KA9Q, licensed under the LGPL.
+- [Arduino-Pico](https://github.com/earlephilhower/arduino-pico) core by Earle F. Philhower III (LGPL), which includes the Raspberry Pi [Pico SDK](https://github.com/raspberrypi/pico-sdk) (BSD 3-Clause).
+- PI4 encoder written from the [PI4 specification](https://rudius.net/oz2m/ngnb/pi4_.htm) by Bo Hansen OZ2M and Klaus von der Heide DJ5HG.
+
+The manufacturers' datasheets in the Docs folder are the copyright of their respective owners and are not covered by this licence.

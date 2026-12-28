@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Colin Durbridge G4EML
+// Part of RP2040Synth. Free software with NO WARRANTY, see the LICENSE file for details.
+
 //Chip specific functions for ADF4350 device
 //
 //Based on ADF4351.ino. Limits and register bits are taken from the Analog Devices ADF4350 datasheet Rev. B (2016).

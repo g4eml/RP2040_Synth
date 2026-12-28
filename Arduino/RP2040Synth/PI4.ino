@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Colin Durbridge G4EML
+// Part of RP2040Synth. Free software with NO WARRANTY, see the LICENSE file for details.
+
 //PI4 encoder. Follows the PI4 specification by Bo Hansen OZ2M and Klaus von der Heide DJ5HG at https://rudius.net/oz2m/ngnb/pi4_.htm
 //The message is 8 characters from the set 0-9 A-Z space and /. Shorter messages are padded with spaces.
 

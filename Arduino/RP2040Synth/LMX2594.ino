@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Colin Durbridge G4EML
+// Part of RP2040Synth. Free software with NO WARRANTY, see the LICENSE file for details.
+
 //Chip specific functions for LMX2594 device
 //
 //Based on LMX2595.ino. Limits and register bits are taken from the TI LMX2594 datasheet SNAS696C (March 2017, revised April 2019).

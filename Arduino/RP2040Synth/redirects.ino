@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2024-2026 Colin Durbridge G4EML
+// Part of RP2040Synth. Free software with NO WARRANTY, see the LICENSE file for details.
+
 //This module redirects the generic chipXxx() functions to the currently selected
 //chip driver object (activeChip). It replaces what used to be ~16 separate
 //switch(chip) statements, one per function, each of which had to be extended
